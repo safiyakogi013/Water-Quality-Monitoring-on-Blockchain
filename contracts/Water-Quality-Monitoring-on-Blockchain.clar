@@ -371,3 +371,110 @@
 (define-read-only (get-reading-count)
     (- (var-get next-reading-id) u1)
 )
+
+(define-map thr-thresholds
+    {
+        station-id: uint,
+        param: (string-ascii 32),
+    }
+    {
+        min: uint,
+        max: uint,
+    }
+)
+
+(define-public (thr-set-threshold
+        (station-id uint)
+        (param (string-ascii 32))
+        (min uint)
+        (max uint)
+    )
+    (begin
+        (asserts! (< min max) (err u400))
+        (map-set thr-thresholds {
+            station-id: station-id,
+            param: param,
+        } {
+            min: min,
+            max: max,
+        })
+        (print {
+            event: "threshold-set",
+            station-id: station-id,
+            param: param,
+            min: min,
+            max: max,
+            block: stacks-block-height,
+        })
+        (ok true)
+    )
+)
+
+(define-read-only (thr-get-threshold
+        (station-id uint)
+        (param (string-ascii 32))
+    )
+    (default-to {
+        min: u0,
+        max: u0,
+    }
+        (map-get? thr-thresholds {
+            station-id: station-id,
+            param: param,
+        })
+    )
+)
+
+(define-public (thr-clear-threshold
+        (station-id uint)
+        (param (string-ascii 32))
+    )
+    (begin
+        (map-delete thr-thresholds {
+            station-id: station-id,
+            param: param,
+        })
+        (print {
+            event: "threshold-cleared",
+            station-id: station-id,
+            param: param,
+            block: stacks-block-height,
+        })
+        (ok true)
+    )
+)
+
+(define-public (thr-check-reading
+        (station-id uint)
+        (param (string-ascii 32))
+        (value uint)
+    )
+    (let ((thr (map-get? thr-thresholds {
+            station-id: station-id,
+            param: param,
+        })))
+        (match thr
+            some-thr (let (
+                    (thr-min (get min some-thr))
+                    (thr-max (get max some-thr))
+                )
+                (if (or (< value thr-min) (> value thr-max))
+                    (begin
+                        (print {
+                            event: "threshold-breach",
+                            station-id: station-id,
+                            param: param,
+                            value: value,
+                            min: thr-min,
+                            max: thr-max,
+                            block: stacks-block-height,
+                        })
+                        (ok true)
+                    )
+                    (ok false)
+                )
+            )
+            (ok false)
+        )
+    )
+)
